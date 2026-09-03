@@ -1,0 +1,37 @@
+services:
+  backend:
+    build: .
+    ports:
+      - "8002:8000"
+    env_file:
+      - .env
+    environment:
+      # Container-internal path; the real key lives on the host (see GCP_KEY_PATH below).
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/service-account.json
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3002}
+    volumes:
+      - ${GCP_KEY_PATH:-/Users/sathwikmarupaka/Desktop/portfolio-507415-0f625449c5af.json}:/secrets/service-account.json:ro
+    networks:
+      - acquios-net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Read in the browser, so it must be an address the browser can reach.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8002}
+    ports:
+      - "3002:80"
+    networks:
+      - acquios-net
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  acquios-net:

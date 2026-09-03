@@ -1,5 +1,7 @@
 from typing import List
 
+import numpy_financial as npf
+
 from agents.models import (
     ReconciliationReport, 
     MarketAssumptions, 
@@ -68,15 +70,16 @@ class Modeler:
         total_value = total_cash_flow + terminal_value
         
         equity_multiple = total_value / down_payment
-        
-        # Approximate Unlevered IRR (using a simple solver or approximation)
-        try:
-            import numpy as np
-            import numpy. वित्तीय as npf # np.irr is deprecated, using rough approximate
-        except ImportError:
-            pass
-            
-        unlevered_irr = 0.15 # Placeholder IRR calculation
+
+        # Unlevered IRR: initial equity outflow at year 0, NOI for years 1-9,
+        # and final year's NOI + terminal (sale) value in year 10 — same
+        # components already summed into total_value/equity_multiple above.
+        unlevered_cash_flows = (
+            [-down_payment]
+            + [cf.net_operating_income for cf in cash_flows[:-1]]
+            + [cash_flows[-1].net_operating_income + terminal_value]
+        )
+        unlevered_irr = npf.irr(unlevered_cash_flows)
         
         return DCFModelOutput(
             cash_flows=cash_flows,
@@ -84,3 +87,15 @@ class Modeler:
             equity_multiple=round(equity_multiple, 2),
             terminal_value=round(terminal_value, 2)
         )
+
+    def run_stress_test(self, reconciled_data: ReconciliationReport, assumptions: MarketAssumptions,
+                         vacancy_shock: float = 0.05) -> DCFModelOutput:
+        """
+        Agent: The Excel Architect, second pass — re-runs the DCF with occupancy
+        reduced by `vacancy_shock` (default -5%) to produce the Senior
+        Associate's stress-test scenario. Split out from the Reviewer so the
+        orchestration layer can report it as its own visible pipeline stage.
+        """
+        stressed = reconciled_data.model_copy()
+        stressed.agreed_occupancy_rate = max(0.0, reconciled_data.agreed_occupancy_rate - vacancy_shock)
+        return self.run_excel_architect(stressed, assumptions)

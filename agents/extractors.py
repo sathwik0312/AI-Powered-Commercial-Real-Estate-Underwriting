@@ -5,6 +5,7 @@ from google import genai
 from pydantic import ValidationError
 
 from agents.models import RentRollData, OMData
+from agents.timeouts import run_with_timeout, PARSE_TIMEOUT_SECONDS, AGENT_TIMEOUT_SECONDS
 
 class Extractors:
     def __init__(self, model_name: str = "gemini-2.5-flash"):
@@ -17,7 +18,8 @@ class Extractors:
             df = pd.read_excel(file_path)
             return df.to_csv(index=False)
         except Exception as e:
-            return f"Error reading excel file: {e}"
+            print(f"[Agent A] Error reading rent roll file: {e}")
+            raise e
 
     def parse_pdf_to_string(self, file_path: str) -> str:
         """Helper to extract raw text from OM PDF."""
@@ -29,7 +31,8 @@ class Extractors:
                     if page_text:
                         text += page_text + "\n"
         except Exception as e:
-            return f"Error reading pdf file: {e}"
+            print(f"[Agent B] Error reading OM file: {e}")
+            raise e
         return text
 
     def run_rent_roll_specialist(self, file_path: str) -> RentRollData:
@@ -39,7 +42,10 @@ class Extractors:
         Handles messy table structures.
         """
         print(f"[Agent A] Reading Rent Roll: {file_path}")
-        raw_text = self.parse_excel_to_string(file_path)
+        raw_text = run_with_timeout(
+            self.parse_excel_to_string, file_path,
+            timeout=PARSE_TIMEOUT_SECONDS, label="Rent Roll parsing",
+        )
         
         prompt = f"""
         You are a highly skilled commercial real estate Rent Roll Specialist.
@@ -56,7 +62,9 @@ class Extractors:
         {raw_text[:30000]} # Truncate if too large, in a real system we'd chunk it.
         """
         
-        response = self.client.models.generate_content(
+        response = run_with_timeout(
+            self.client.models.generate_content,
+            timeout=AGENT_TIMEOUT_SECONDS, label="Rent Roll Specialist",
             model=self.model_name,
             contents=prompt,
             config={
@@ -78,7 +86,10 @@ class Extractors:
         Extracts the "Story"—market assumptions, tax info, property age, and CapEx history.
         """
         print(f"[Agent B] Reading Offering Memorandum: {file_path}")
-        raw_text = self.parse_pdf_to_string(file_path)
+        raw_text = run_with_timeout(
+            self.parse_pdf_to_string, file_path,
+            timeout=PARSE_TIMEOUT_SECONDS, label="OM parsing",
+        )
         
         prompt = f"""
         You are an expert Commercial Real Estate Offering Memorandum (OM) Specialist.
@@ -93,7 +104,9 @@ class Extractors:
         {raw_text[:30000]} # Truncate if too large
         """
         
-        response = self.client.models.generate_content(
+        response = run_with_timeout(
+            self.client.models.generate_content,
+            timeout=AGENT_TIMEOUT_SECONDS, label="OM Specialist",
             model=self.model_name,
             contents=prompt,
             config={

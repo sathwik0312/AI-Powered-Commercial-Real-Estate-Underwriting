@@ -22,13 +22,14 @@ The system employs a multi-agent orchestrated pipeline architecture.
 ## 🚀 How to Run Locally
 
 ### 1. Prerequisites
-You need the python package manager `uv` and Node `npm` installed. You must also provide your own Google Gemini API key.
+You need the python package manager `uv` and Node `npm` installed. You must also provide a GCP service-account key with Vertex AI access.
 
 1. Clone the project and navigate to the directory.
 2. Create your `.env` file based on `.env.example`:
    ```bash
    cp .env.example .env
-   # Edit .env and paste your GEMINI_API_KEY
+   # Edit .env: point GOOGLE_APPLICATION_CREDENTIALS at your service-account JSON,
+   # and set GOOGLE_CLOUD_PROJECT / GOOGLE_CLOUD_LOCATION for your GCP project.
    ```
 
 ### 2. Start the FastAPI Backend

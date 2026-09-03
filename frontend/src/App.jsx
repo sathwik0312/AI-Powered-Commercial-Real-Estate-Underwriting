@@ -1,12 +1,33 @@
 import React, { useState } from 'react';
-import { UploadCloud, FileText, FileSpreadsheet, Activity, CheckCircle, AlertTriangle, XCircle, TrendingUp, Download } from 'lucide-react';
+import { UploadCloud, FileText, FileSpreadsheet, Activity, CheckCircle, AlertTriangle, XCircle, TrendingUp, Download, Loader2, Circle, Play } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import './index.css';
+import { streamAnalyze, fetchSampleFile } from './lib/api';
+import { SAMPLE_SCENARIOS } from './lib/sampleScenarios';
+
+const STAGE_DEFS = [
+  { key: 'analyst_manager', label: 'Analyst Manager' },
+  { key: 'rent_roll_specialist', label: 'Rent Roll Specialist' },
+  { key: 'om_specialist', label: 'OM Specialist' },
+  { key: 'auditor', label: 'Auditor' },
+  { key: 'excel_architect_baseline', label: 'Excel Architect (Baseline)' },
+  { key: 'excel_architect_stress', label: 'Excel Architect (Stress Test)' },
+  { key: 'senior_associate', label: 'Senior Associate' },
+];
+
+const idleStages = () => STAGE_DEFS.map((s) => ({ ...s, status: 'idle' }));
+
+function StageIcon({ status }) {
+  if (status === 'complete') return <CheckCircle size={16} style={{ color: 'var(--success)' }} />;
+  if (status === 'active') return <Loader2 size={16} className="spin-icon" style={{ color: 'var(--accent-primary)' }} />;
+  return <Circle size={16} style={{ color: 'var(--text-muted)', opacity: 0.4 }} />;
+}
 
 function App() {
   const [omFile, setOmFile] = useState(null);
   const [rrFile, setRrFile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [stages, setStages] = useState(idleStages());
   const [results, setResults] = useState(null);
   const [error, setError] = useState(null);
 
@@ -52,38 +73,77 @@ function App() {
     }
   };
 
-  const processAnalysis = async () => {
-    if (!omFile || !rrFile) {
-      setError("Please upload both Offering Memorandum and Rent Roll files.");
-      return;
-    }
-    
+  const setStageStatus = (stageKey, status) => {
+    setStages((prev) => prev.map((s) => (s.key === stageKey ? { ...s, status } : s)));
+  };
+
+  const runAnalysis = async (om, rr) => {
     setIsLoading(true);
     setError(null);
     setResults(null);
-
-    const formData = new FormData();
-    formData.append("om_file", omFile);
-    formData.append("rr_file", rrFile);
+    setStages(idleStages());
 
     try {
-      const res = await fetch('http://localhost:8000/api/analyze', {
-        method: 'POST',
-        body: formData,
+      let finalPayload = null;
+      await streamAnalyze(om, rr, (evt) => {
+        switch (evt.event) {
+          case 'stage_start':
+            setStageStatus(evt.data.stage, 'active');
+            break;
+          case 'stage_complete':
+            setStageStatus(evt.data.stage, 'complete');
+            break;
+          case 'error':
+            throw new Error(evt.data.message);
+          case 'done':
+            finalPayload = evt.data;
+            break;
+          default:
+            break;
+        }
       });
 
-      if (!res.ok) {
-        const errObj = await res.json();
-        throw new Error(errObj.detail || "Failed to analyze documents");
+      if (finalPayload) {
+        // Stages after a halted (unreconciled) Auditor run never fire — mark
+        // them skipped rather than leaving them looking stuck at "idle".
+        if (!finalPayload.is_reconciled) {
+          setStages((prev) => prev.map((s) =>
+            ['excel_architect_baseline', 'excel_architect_stress', 'senior_associate'].includes(s.key)
+              ? { ...s, status: 'skipped' }
+              : s
+          ));
+        }
+        setResults(finalPayload);
       }
-
-      const data = await res.json();
-      setResults(data);
     } catch (err) {
       console.error(err);
       setError(err.message);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const processAnalysis = () => {
+    if (!omFile || !rrFile) {
+      setError('Please upload both Offering Memorandum and Rent Roll files.');
+      return;
+    }
+    runAnalysis(omFile, rrFile);
+  };
+
+  const runSample = async (scenario) => {
+    setError(null);
+    try {
+      const [om, rr] = await Promise.all([
+        fetchSampleFile(scenario.om.sampleId, scenario.om.filename, scenario.om.mimeType),
+        fetchSampleFile(scenario.rentRoll.sampleId, scenario.rentRoll.filename, scenario.rentRoll.mimeType),
+      ]);
+      setOmFile(om);
+      setRrFile(rr);
+      await runAnalysis(om, rr);
+    } catch (err) {
+      console.error(err);
+      setError(err.message);
     }
   };
 
@@ -95,17 +155,34 @@ function App() {
 
       {!results && (
         <section className="glass-panel card-body">
+          <div className="scenario-bar">
+            {SAMPLE_SCENARIOS.map((s) => (
+              <button
+                key={s.id}
+                className="btn scenario-btn"
+                onClick={() => runSample(s)}
+                disabled={isLoading}
+              >
+                <Play size={16} />
+                <span>
+                  <span className="scenario-label">{s.label}</span>
+                  <span className="scenario-desc">{s.description}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
           <div className="upload-grid">
             {/* OM Uploader */}
-            <div 
+            <div
               className={`dropzone ${omFile ? 'has-file' : ''}`}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => handleFileDrop(e, setOmFile)}
             >
-              <input 
-                type="file" 
-                className="file-input" 
-                accept=".pdf,.txt"
+              <input
+                type="file"
+                className="file-input"
+                accept=".pdf"
                 onChange={(e) => handleFileChange(e, setOmFile)}
               />
               <FileText size={48} className="dropzone-icon" />
@@ -120,15 +197,15 @@ function App() {
             </div>
 
             {/* RR Uploader */}
-            <div 
+            <div
               className={`dropzone ${rrFile ? 'has-file' : ''}`}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => handleFileDrop(e, setRrFile)}
             >
-              <input 
-                type="file" 
-                className="file-input" 
-                accept=".xlsx,.csv"
+              <input
+                type="file"
+                className="file-input"
+                accept=".xlsx"
                 onChange={(e) => handleFileChange(e, setRrFile)}
               />
               <FileSpreadsheet size={48} className="dropzone-icon" />
@@ -137,7 +214,7 @@ function App() {
               ) : (
                 <>
                   <h3>Rent Roll</h3>
-                  <p>Drag & drop Excel/CSV or click to browse</p>
+                  <p>Drag & drop Excel (.xlsx) or click to browse</p>
                 </>
               )}
             </div>
@@ -150,9 +227,20 @@ function App() {
             </div>
           )}
 
+          {isLoading && (
+            <div className="pipeline-stages">
+              {stages.map((s) => (
+                <div key={s.key} className={`stage-row ${s.status}`}>
+                  <StageIcon status={s.status} />
+                  <span>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="action-bar">
-            <button 
-              className="btn btn-primary" 
+            <button
+              className="btn btn-primary"
               onClick={processAnalysis}
               disabled={isLoading || !omFile || !rrFile}
             >
@@ -169,9 +257,9 @@ function App() {
       {/* Results Dashboard */}
       {results && (
         <div className="dashboard">
-          
+
           <div className="action-bar" style={{justifyContent: 'flex-start', marginBottom: '1rem'}}>
-             <button className="btn" onClick={() => setResults(null)}>← Analyze New Deal</button>
+             <button className="btn" onClick={() => { setResults(null); setOmFile(null); setRrFile(null); }}>← Analyze New Deal</button>
           </div>
 
           <div className={`status-banner ${results.is_reconciled ? 'success' : 'error'}`}>
@@ -241,7 +329,7 @@ function App() {
                 <h3>Financial Model & Senior Review</h3>
               </div>
               <div className="card-body">
-                
+
                 {results.is_reconciled && results.baseline_model ? (
                   <>
                     <div className="returns-grid">
@@ -316,12 +404,15 @@ function App() {
                           <text x="18" y="20.35" className="percentage">{(results.confidence_score * 100).toFixed(0)}</text>
                         </svg>
                         <div style={{marginTop:'0.5rem', fontSize:'0.85rem', fontWeight:600}}>AI Confidence Score</div>
+                        <div style={{marginTop:'0.35rem', fontSize:'0.7rem', color: 'var(--text-muted)', lineHeight: 1.4}}>
+                          AI-estimated, not a fixed calculation — may shift a point or two on an identical rerun.
+                        </div>
                       </div>
-                      
+
                       <div style={{flex: 1}}>
                         <h4 style={{marginBottom: '0.5rem'}}>Senior Associate Summary</h4>
                         <p style={{fontSize: '0.9rem', lineHeight: 1.6}}>{results.reviewer_summary}</p>
-                        
+
                         {results.stress_test && (
                            <div style={{marginTop: '1rem', background: 'var(--bg-input)', padding:'1rem', borderRadius: '8px', fontSize: '0.85rem'}}>
                              <strong style={{color: 'var(--warning)'}}>Stress Test Executed: </strong> {results.stress_test.scenario_name}<br/>

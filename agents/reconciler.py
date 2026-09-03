@@ -3,6 +3,7 @@ from google import genai
 from pydantic import ValidationError
 
 from agents.models import RentRollData, OMData, ReconciliationReport
+from agents.timeouts import run_with_timeout, AGENT_TIMEOUT_SECONDS
 
 class Reconciler:
     def __init__(self, model_name: str = "gemini-2.5-flash"):
@@ -39,7 +40,9 @@ class Reconciler:
         5. If the discrepancy is too high, set `is_reconciled` to false.
         """
         
-        response = self.client.models.generate_content(
+        response = run_with_timeout(
+            self.client.models.generate_content,
+            timeout=AGENT_TIMEOUT_SECONDS, label="Auditor",
             model=self.model_name,
             contents=prompt,
             config={

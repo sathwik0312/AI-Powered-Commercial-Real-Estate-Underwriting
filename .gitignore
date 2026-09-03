@@ -12,6 +12,11 @@ wheels/
 # Secrets
 .env
 
+# GCP service-account key (Vertex AI ADC) — never commit
+service-account*.json
+gcp-key*.json
+*.serviceaccount.json
+
 # OS generated files
 .DS_Store
 .DS_Store?

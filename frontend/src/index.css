@@ -223,6 +223,76 @@ p {
   margin-top: 1rem;
 }
 
+/* Sample Scenario Buttons */
+.scenario-bar {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.scenario-btn {
+  text-align: left;
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+  min-width: 220px;
+  flex: 1 1 260px;
+}
+
+.scenario-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.scenario-desc {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Live Pipeline Stage Progress */
+.pipeline-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.stage-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  transition: var(--transition-normal);
+}
+
+.stage-row.active {
+  border-color: var(--accent-primary);
+  background: rgba(59, 130, 246, 0.08);
+  color: var(--text-main);
+}
+
+.stage-row.complete {
+  border-color: rgba(16, 185, 129, 0.3);
+  color: var(--text-main);
+}
+
+.stage-row.skipped {
+  opacity: 0.5;
+}
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
 /* Loaders */
 .loader {
   border: 3px solid rgba(255,255,255,0.1);
