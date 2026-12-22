@@ -6,6 +6,8 @@ Acquios is a prototype Multi-Agent System (MAS) built on the Google Agent Develo
 ## 🏗️ Architecture
 The system employs a multi-agent orchestrated pipeline architecture.
 
+![Architecture diagram: the Orchestrator runs OM and Rent Roll Extractors in parallel, feeding the Auditor, then the DCF Modeler and the Reviewer, which stress-tests vacancy](docs/architecture.png)
+
 **The Agents:**
 1. **Analyst Manager (Orchestrator)**: Controls the pipeline, receiving the file uploads and determining delegation in parallel threads.
 2. **Rent Roll Specialist (Extractor A)**: Extracts raw data from Excel (Tenant Names, Expirations, Occupied Rent, and Market Rent for vacant units).
