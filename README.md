@@ -1,12 +1,33 @@
 # Acquios - Real Estate MAS
 **AI-Powered Commercial Real Estate Underwriting**
 
-Acquios is a prototype Multi-Agent System (MAS) built on the Google Agent Development Kit (ADK) that automates the extraction, reconciliation, and financial modeling of unstructured real estate data. It transforms messy Offering Memorandums (PDF) and Rent Rolls (Excel/CSV) into verifiable 10-year Discounted Cash Flow (DCF) models using Generative AI. 
+Acquios is a prototype Multi-Agent System (MAS), a custom pipeline built on the Google Gen AI SDK (Gemini on Vertex AI), that automates the extraction, reconciliation, and financial modeling of unstructured real estate data. It transforms messy Offering Memorandums (PDF) and Rent Rolls (Excel/CSV) into verifiable 10-year Discounted Cash Flow (DCF) models using Generative AI. 
 
 ## 🏗️ Architecture
 The system employs a multi-agent orchestrated pipeline architecture.
 
-![Architecture diagram: the Orchestrator runs OM and Rent Roll Extractors in parallel, feeding the Auditor, then the DCF Modeler and the Reviewer, which stress-tests vacancy](docs/architecture.png)
+```mermaid
+flowchart LR
+    OM[/"Offering Memorandum (PDF)"/] --> O["Orchestrator<br/>Analyst Manager"]
+    RR[/"Rent Roll (Excel)"/] --> O
+
+    subgraph P["Parallel threads"]
+        E1["OM Extractor<br/>pdfplumber + Gemini"]
+        E2["Rent Roll Extractor<br/>pandas + Gemini"]
+    end
+
+    O --> E1
+    O --> E2
+    E1 -->|"OM data (JSON)"| A["Auditor / Reconciler<br/>Gemini"]
+    E2 -->|"Rent Roll data (JSON)"| A
+
+    A --> D{"Reconciled?"}
+    D -->|"No: pipeline halts"| U(["User sees discrepancies<br/>High / Medium / Low"])
+    D -->|Yes| M["DCF Modeler<br/>hardcoded formulas, no LLM"]
+    M -->|"Baseline 10-year DCF"| R["Reviewer<br/>Gemini"]
+    M -->|"Stress test: occupancy down 5%"| R
+    R --> F[/"Summary + Confidence Score"/]
+```
 
 **The Agents:**
 1. **Analyst Manager (Orchestrator)**: Controls the pipeline, receiving the file uploads and determining delegation in parallel threads.
@@ -17,7 +38,7 @@ The system employs a multi-agent orchestrated pipeline architecture.
 6. **Senior Associate (Reviewer)**: Analyzes the final model, runs vacancy stress tests, and returns a final 1-100 Confidence Score based on the deal's risk profile. 
 
 **Infrastructure:**
-* **Backend:** Python + FastAPI + Google GenAI + ADK workflow architecture
+* **Backend:** Python + FastAPI + Google Gen AI SDK (Gemini on Vertex AI), with custom Python orchestration
 * **Frontend:** React + Vite + Pure Vanilla CSS (Glassmorphism dark theme)
 * **Data parsing:** `pandas` and `pdfplumber`
 
